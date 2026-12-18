@@ -3,6 +3,7 @@ import { useTheme } from "../context/ThemeProvider";
 import { FaGithub, FaExternalLinkAlt, FaFilter, FaTimes, FaGooglePlay } from "react-icons/fa";
 import { motion, AnimatePresence } from "framer-motion";
 import { fallbackProjects } from "../data/fallbackData";
+import { API_URL } from "../config/api";
 
 export default function Projects() {
     const { theme } = useTheme();
@@ -12,54 +13,14 @@ export default function Projects() {
     const [projects, setProjects] = useState([]);
     const [error, setError] = useState(null);
 
-    const ALLOWED_PROJECT_TITLES = [
-        "Fake News Detector",
-        "TutorZone – UI design",
-        "Personal Portfolio",
-        "Prisoner Management System",
-        "Breast AI App",
-        "PhishGuard – Spam Email Detector",
-        "Fire Fighting Robot",
-        "Cavdar Multibrand Store",
-        "Aims Collection, E-Commerce Website",
-        "Fake Store – React + Axios",
-        "Initial SignIn Android View"
-    ];
-
-    // Titles for which the GitHub link should be hidden
-    const NO_GITHUB_TITLES = ["cavdar multibrand store", "aims collection, e-commerce website"];
-
-    const stripGithubIfNeeded = (project) => {
-        if (!project) return project;
-        if (NO_GITHUB_TITLES.includes(normalizeTitle(project.title))) {
-            const { github, ...rest } = project;
-            return rest;
-        }
-        return project;
-    };
-
-    const normalizeTitle = (title) => {
-        if (!title) return "";
-        return title.toLowerCase().replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim();
-    };
-
     const fetchProjects = async () => {
         setError(null);
         try {
             // Option 1: Try remote deployed server first
-            const res = await fetch('https://portfolio-fuaq.onrender.com/api/portfolio/projects');
+            const res = await fetch(`${API_URL}/projects`);
             if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
             const data = await res.json();
-            const merged = ALLOWED_PROJECT_TITLES.map(allowedTitle => {
-                const normAllowed = normalizeTitle(allowedTitle);
-                const fetchedProject = (data || []).find(p => normalizeTitle(p.title) === normAllowed);
-                const localProject = fallbackProjects.find(p => normalizeTitle(p.title) === normAllowed);
-                const project = fetchedProject || localProject;
-                // Always prefer local image (handles imported assets & overrides stale API images)
-                const merged = project && localProject?.image ? { ...project, image: localProject.image } : project;
-                return stripGithubIfNeeded(merged);
-            }).filter(Boolean);
-            setProjects(merged);
+            setProjects(Array.isArray(data) ? data : []);
         } catch (remoteErr) {
             console.warn("Projects: Remote fetch failed, trying local proxy fallback:", remoteErr);
             try {
@@ -67,16 +28,7 @@ export default function Projects() {
                 const res = await fetch('/api/projects');
                 if (!res.ok) throw new Error(`HTTP local error! status: ${res.status}`);
                 const data = await res.json();
-                const merged = ALLOWED_PROJECT_TITLES.map(allowedTitle => {
-                    const normAllowed = normalizeTitle(allowedTitle);
-                    const fetchedProject = (data || []).find(p => normalizeTitle(p.title) === normAllowed);
-                    const localProject = fallbackProjects.find(p => normalizeTitle(p.title) === normAllowed);
-                    const project = fetchedProject || localProject;
-                    // Always prefer local image (handles imported assets & overrides stale API images)
-                    const merged = project && localProject?.image ? { ...project, image: localProject.image } : project;
-                    return stripGithubIfNeeded(merged);
-                }).filter(Boolean);
-                setProjects(merged);
+                setProjects(Array.isArray(data) ? data : []);
             } catch (localErr) {
                 console.error("Projects: Both remote and local fetches failed, loading local fallback data:", localErr);
                 setProjects(fallbackProjects);
@@ -107,16 +59,28 @@ export default function Projects() {
     }, []);
 
 
+    const categoryLabels = {
+        react: "React.js",
+        "react native": "Mobile App Development",
+        htmlcss: "HTML/CSS",
+        management: "Management System",
+        robotics: "Robotics",
+        javascript: "JavaScript",
+        php: "PHP",
+        ai: "AI/Machine Learning",
+    };
+    const categoryIds = [...new Set(projects.flatMap(project =>
+        Array.isArray(project.category) ? project.category : project.category ? [project.category] : []
+    ))];
     const categories = [
         { id: "all", name: "All Projects", count: projects.length },
-        { id: "react", name: "React.js", count: projects.filter(p => p.category.includes("react")).length },
-        { id: "react native", name: "Mobile App Development", count: projects.filter(p => p.category.includes("react native")).length },
-        { id: "htmlcss", name: "HTML/CSS", count: projects.filter(p => p.category.includes("htmlcss")).length },
-        { id: "management", name: "Management System", count: projects.filter(p => p.category.includes("management")).length },
-        { id: "robotics", name: "🤖 Robotics", count: projects.filter(p => p.category.includes("robotics")).length },
-        { id: "javascript", name: "Javascript", count: projects.filter(p => p.category.includes("javascript")).length },
-        { id: "php", name: "PHP", count: projects.filter(p => p.category.includes("php")).length },
-        { id: "ai", name: "AI/Machine Learning", count: projects.filter(p => p.category.includes("ai")).length }
+        ...categoryIds.map(id => ({
+            id,
+            name: categoryLabels[id.toLowerCase()] || id,
+            count: projects.filter(project =>
+                Array.isArray(project.category) ? project.category.includes(id) : project.category === id
+            ).length,
+        })),
     ];
 
     const filteredProjects = activeFilter === "all"

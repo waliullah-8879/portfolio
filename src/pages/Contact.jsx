@@ -10,7 +10,9 @@ import {
     CheckCircle,
     AlertCircle,
 } from "lucide-react";
-import { FaGithub, FaLinkedin } from "react-icons/fa";
+import { FaGithub, FaInstagram, FaLinkedin } from "react-icons/fa";
+import { fallbackOverview } from "../data/fallbackData";
+import { API_URL } from "../config/api";
 
 export default function Contact() {
     const { theme } = useTheme();
@@ -25,6 +27,7 @@ export default function Contact() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [navbarHeight, setNavbarHeight] = useState(0);
+    const [overview, setOverview] = useState(fallbackOverview);
 
     // Calculate navbar height after component mounts
     useEffect(() => {
@@ -39,6 +42,15 @@ export default function Contact() {
         };
 
         calculateNavbarHeight();
+        fetch(`${API_URL}/overview`)
+            .then(response => {
+                if (!response.ok) throw new Error(`Contact details request failed (${response.status})`);
+                return response.json();
+            })
+            .then(data => {
+                if (data) setOverview(data);
+            })
+            .catch(error => console.error("Could not load portfolio contact details:", error));
 
         // Recalculate on window resize
         window.addEventListener('resize', calculateNavbarHeight);
@@ -98,9 +110,15 @@ export default function Contact() {
         setIsSubmitting(true);
 
         try {
-            // simulate API call
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-            console.log("Form submitted:", formData);
+            const response = await fetch(`${API_URL}/contact`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(formData),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.message || "Failed to send message. Please try again.");
+            }
 
             setIsSubmitted(true);
             setFormData({
@@ -112,32 +130,48 @@ export default function Contact() {
             });
         } catch (error) {
             console.error("Form submission error:", error);
-            setErrors({ submit: "Failed to send message. Please try again." });
+            setErrors({ submit: error.message || "Failed to send message. Please try again." });
         } finally {
             setIsSubmitting(false);
         }
     };
 
+    const hasSavedOverview = Boolean(overview._id);
+    const email = overview.email || (hasSavedOverview ? "" : "waliullah8879@gmail.com");
+    const phone = overview.phone || (hasSavedOverview ? "" : "+92 346 9376199");
+    const location = overview.location || (hasSavedOverview ? "" : "Peshawar, Pakistan");
+    const phoneLink = phone.replace(/[^\d+]/g, "");
     const contactInfo = [
         {
             icon: Mail,
             label: "Email",
-            value: "waliullah8879@gmail.com",
-            href: "mailto:waliullah8879@gmail.com",
+            value: email,
+            href: `mailto:${email}`,
         },
         {
             icon: Phone,
             label: "Phone",
-            value: "+92 346 9376199",
-            href: "tel:+923469376199",
+            value: phone,
+            href: `tel:${phoneLink}`,
         },
         {
             icon: MapPin,
             label: "Location",
-            value: "Peshawar, Pakistan",
-            href: "#",
+            value: location,
+            href: `https://maps.google.com/?q=${encodeURIComponent(location)}`,
         },
-    ];
+    ].filter(item => item.value);
+    const socialLinks = overview.socialLinks || {};
+    const fallbackSocialLinks = hasSavedOverview ? {} : {
+        linkedin: "https://www.linkedin.com/in/wali-ullah-476747377",
+        github: "https://github.com/waliullah-8879",
+        instagram: "https://www.instagram.com/waliullah5837",
+    };
+    const socials = [
+        { name: "LinkedIn", href: socialLinks.linkedin || fallbackSocialLinks.linkedin, icon: <FaLinkedin /> },
+        { name: "GitHub", href: socialLinks.github || fallbackSocialLinks.github, icon: <FaGithub /> },
+        { name: "Instagram", href: socialLinks.instagram || fallbackSocialLinks.instagram, icon: <FaInstagram /> },
+    ].filter(social => social.href);
 
     if (isSubmitted) {
         return (
@@ -153,11 +187,10 @@ export default function Contact() {
                             className={`text-xl sm:text-2xl font-bold mb-4 ${theme === "dark" ? "text-white" : "text-gray-900"
                                 }`}
                         >
-                            Message Sent Successfully!
+                            Message Received
                         </h2>
                         <p className="text-gray-600 dark:text-gray-300 mb-6 text-sm sm:text-base">
-                            Thank you for reaching out. I'll get back to you as soon as
-                            possible.
+                            Your message was saved to the portfolio inbox. I'll get back to you as soon as possible.
                         </p>
                         <button
                             onClick={() => setIsSubmitted(false)}
@@ -194,7 +227,7 @@ export default function Contact() {
                 ></div>
             </div>
 
-            <div className="max-w-6xl mx-auto">
+            <div className="max-w-7xl mx-auto">
                 {/* Header */}
                 <div className="text-center mb-12 sm:mb-16">
                     <h2
@@ -264,18 +297,7 @@ export default function Contact() {
                                 Follow me on
                             </h4>
                             <div className="flex space-x-3 sm:space-x-4">
-                                {[
-                                    {
-                                        name: "LinkedIn",
-                                        href: "https://www.linkedin.com/in/wali-ullah-476747377",
-                                        icon: <FaLinkedin />,
-                                    },
-                                    {
-                                        name: "GitHub",
-                                        href: "https://github.com/waliullah-8879",
-                                        icon: <FaGithub />,
-                                    },
-                                ].map((social, index) => (
+                                {socials.map((social, index) => (
                                     <a
                                         key={index}
                                         href={social.href}

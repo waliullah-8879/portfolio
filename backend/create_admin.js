@@ -1,18 +1,27 @@
-import mongoose from 'mongoose'
-import User from './models/User.js'
-import dotenv from 'dotenv'
-dotenv.config()
+import bcrypt from 'bcryptjs'
+import { pool, createId, initializeDatabase } from './db.js'
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/portfolio'
+async function createAdmin() {
+    const { ADMIN_USERNAME: username, ADMIN_PASSWORD: password } = process.env
+    if (!process.env.DATABASE_URL) {
+        throw new Error('DATABASE_URL is required.')
+    }
+    if (!username || !password) {
+        throw new Error('Set ADMIN_USERNAME and ADMIN_PASSWORD before creating the admin user.')
+    }
 
-await mongoose.connect(MONGO_URI)
-
-const existing = await User.findOne({ username: 'admin' })
-if (existing) {
-    console.log('Admin already exists')
-} else {
-    await User.create({ username: 'admin', password: 'admin123', role: 'admin' })
-    console.log('✅ Admin created: username=admin password=admin123')
+    await initializeDatabase()
+    const passwordHash = await bcrypt.hash(password, 10)
+    await pool.query(
+        'INSERT INTO users (id, username, password_hash) VALUES ($1, $2, $3)',
+        [createId(), username, passwordHash]
+    )
+    console.log(`Admin user "${username}" created.`)
 }
 
-await mongoose.disconnect()
+createAdmin()
+    .catch(error => {
+        console.error('Unable to create admin user:', error.message)
+        process.exitCode = 1
+    })
+    .finally(() => pool.end())

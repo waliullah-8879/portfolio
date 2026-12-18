@@ -1,16 +1,16 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-
-const API_URL = 'https://portfolio-fuaq.onrender.com/api/portfolio';
-const AUTO_REFRESH_MS = 60000; // auto-refresh every 60 seconds
+import { API_URL } from '../../config/api';
 
 const TABS = [
   { id: 'projects',     icon: '🚀', label: 'Projects' },
   { id: 'certificates', icon: '🎓', label: 'Certificates' },
   { id: 'internships',  icon: '💼', label: 'Internships' },
   { id: 'skills',       icon: '⚡', label: 'Skills' },
+  { id: 'languages',    icon: '🌍', label: 'Languages' },
   { id: 'overview',     icon: '🌐', label: 'Overview' },
+  { id: 'contact-messages', icon: '💬', label: 'Messages' },
 ];
 
 /* ─── Toast ─────────────────────────────────────── */
@@ -50,13 +50,6 @@ function Spinner() {
 }
 
 /* ─── Field helpers ──────────────────────────────── */
-const fieldStyle = {
-  width: '100%', padding: '0.8rem 1rem', borderRadius: '0.5rem',
-  border: '1.5px solid #334155', background: '#0f172a', color: '#f8fafc',
-  fontSize: '1rem', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit',
-  transition: 'all 0.2s ease',
-};
-
 function Field({ label, required, children }) {
   return (
     <div className="form-group">
@@ -112,10 +105,23 @@ export default function AdminPanel() {
     if (!token) return;
     if (!silent) setLoading(true);
     try {
-      const res = await axios.get(`${API_URL}/${activeTab}`);
+      const res = await axios.get(`${API_URL}/${activeTab}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (activeTab === 'overview') {
-        setData([res.data]);
-        if (!form._id) setForm(res.data || {});
+        setData(res.data ? [res.data] : []);
+        if (!form._id) {
+          const overview = res.data || {};
+          setForm({
+            ...overview,
+            toolsUsed: Array.isArray(overview.toolsUsed) ? overview.toolsUsed.join(', ') : '',
+            socialGithub: overview.socialLinks?.github || '',
+            socialLinkedin: overview.socialLinks?.linkedin || '',
+            socialTwitter: overview.socialLinks?.twitter || '',
+            socialInstagram: overview.socialLinks?.instagram || '',
+            socialWhatsapp: overview.socialLinks?.whatsapp || '',
+          });
+        }
       } else {
         setData(res.data);
       }
@@ -124,11 +130,13 @@ export default function AdminPanel() {
       if (err.response?.status === 401) {
         localStorage.removeItem('adminToken');
         navigate('/admin');
+      } else {
+        showToast(err.response?.data?.message || 'Could not load portfolio data', 'error');
       }
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [activeTab, token, navigate, form._id]);
+  }, [activeTab, token, navigate, form._id, showToast]);
 
   useEffect(() => {
     setForm({});
@@ -144,7 +152,7 @@ export default function AdminPanel() {
   const handleDelete = async (id, name) => {
     if (!window.confirm(`Delete "${name}"?\nThis cannot be undone.`)) return;
     try {
-      await axios.delete(`${API_URL}/${activeTab}/${id}`, { headers: { Authorization: token } });
+      await axios.delete(`${API_URL}/${activeTab}/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       showToast('Deleted successfully');
       fetchData();
     } catch { showToast('Delete failed', 'error'); }
@@ -158,6 +166,13 @@ export default function AdminPanel() {
     arrayFields.forEach(f => {
       if (Array.isArray(d[f])) d[f] = d[f].join(', ');
     });
+    if (activeTab === 'overview') {
+      d.socialGithub = d.socialLinks?.github || '';
+      d.socialLinkedin = d.socialLinks?.linkedin || '';
+      d.socialTwitter = d.socialLinks?.twitter || '';
+      d.socialInstagram = d.socialLinks?.instagram || '';
+      d.socialWhatsapp = d.socialLinks?.whatsapp || '';
+    }
     setForm(d);
     setShowForm(true);
   };
@@ -165,7 +180,7 @@ export default function AdminPanel() {
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
-    const config = { headers: { Authorization: token } };
+    const config = { headers: { Authorization: `Bearer ${token}` } };
     const submitData = { ...form };
     const arrayFields = ['technologies', 'toolsUsed'];
     if (activeTab === 'projects') arrayFields.push('category');
@@ -175,6 +190,18 @@ export default function AdminPanel() {
         submitData[f] = submitData[f].split(',').map(s => s.trim()).filter(Boolean);
       }
     });
+    if (activeTab === 'overview') {
+      submitData.socialLinks = {
+        ...(form.socialLinks || {}),
+        github: form.socialGithub || '',
+        linkedin: form.socialLinkedin || '',
+        twitter: form.socialTwitter || '',
+        instagram: form.socialInstagram || '',
+        whatsapp: form.socialWhatsapp || '',
+      };
+      ['socialGithub', 'socialLinkedin', 'socialTwitter', 'socialInstagram', 'socialWhatsapp']
+        .forEach(field => delete submitData[field]);
+    }
 
     try {
       if (activeTab === 'overview') {
@@ -191,26 +218,35 @@ export default function AdminPanel() {
       setShowForm(false);
       fetchData();
     } catch (err) {
-      showToast('Failed to save', 'error');
+      showToast(err.response?.data?.message || 'Failed to save', 'error');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
+  const handleMediaUpload = async (e, kind, field) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     const fd = new FormData();
-    fd.append('image', file);
+    fd.append('file', file);
     setUploading(true);
     try {
-      const res = await axios.post(`${API_URL}/upload`, fd, {
-        headers: { Authorization: token, 'Content-Type': 'multipart/form-data' },
+      const res = await axios.post(`${API_URL}/upload/${kind}`, fd, {
+        headers: { Authorization: `Bearer ${token}` },
       });
-      setForm(prev => ({ ...prev, image: res.data.imageUrl }));
-      showToast('Image uploaded to cloud! ☁️');
-    } catch { showToast('Upload failed', 'error'); }
-    finally { setUploading(false); }
+      setForm(prev => ({
+        ...prev,
+        [field]: res.data.url,
+        ...(field === 'cvUrl' ? { resumeUrl: res.data.url } : {}),
+      }));
+      showToast('Upload complete. Save Overview to publish.');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Upload failed', 'error');
+    } finally {
+      setUploading(false);
+      input.value = '';
+    }
   };
 
   const f = (field) => form[field] || '';
@@ -225,30 +261,72 @@ export default function AdminPanel() {
         <Input label="Live URL" value={f('live')} onChange={set('live')} />
         <Input label="Technologies (split by comma)" value={f('technologies')} onChange={set('technologies')} placeholder="React, Node.js" />
         <Input label="Category" value={f('category')} onChange={set('category')} placeholder="react, javascript" />
-        <ImageField form={form} setForm={setForm} onUpload={handleImageUpload} uploading={uploading} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text-main)', marginBottom: '1.5rem' }}>
+          <input type="checkbox" checked={Boolean(form.featured)} onChange={e => setForm(prev => ({ ...prev, featured: e.target.checked }))} />
+          Feature this project on the homepage as recent work
+        </label>
+        <ImageField form={form} setForm={setForm} />
       </>);
       case 'certificates': return (<>
         <Input label="Certificate Name" value={f('name')} onChange={set('name')} required />
         <Input label="Issuer" value={f('issuer')} onChange={set('issuer')} required />
+        <Input label="Date" value={f('date')} onChange={set('date')} />
+        <Input label="Certificate link" value={f('link')} onChange={set('link')} />
         <Input label="PDF URL" value={f('pdf')} onChange={set('pdf')} />
         <Input label="Badge URL" value={f('badgeLink')} onChange={set('badgeLink')} />
-        <ImageField form={form} setForm={setForm} onUpload={handleImageUpload} uploading={uploading} />
+        <ImageField form={form} setForm={setForm} />
       </>);
       case 'internships': return (<>
         <Input label="Company" value={f('company')} onChange={set('company')} required />
         <Input label="Role" value={f('role')} onChange={set('role')} required />
+        <Input label="Start date" value={f('startDate')} onChange={set('startDate')} />
+        <Input label="End date" value={f('endDate')} onChange={set('endDate')} />
         <Textarea label="Description" value={f('description')} onChange={set('description')} rows={3} />
-        <ImageField form={form} setForm={setForm} onUpload={handleImageUpload} uploading={uploading} />
+        <ImageField form={form} setForm={setForm} />
       </>);
       case 'skills': return (<>
         <Input label="Category" value={f('category')} onChange={set('category')} required />
         <Textarea label="Skills (split by comma)" value={f('technologies')} onChange={set('technologies')} required rows={2} />
       </>);
+      case 'languages': return (<>
+        <Input label="Language" value={f('name')} onChange={set('name')} required />
+        <Input label="Proficiency" value={f('proficiency')} onChange={set('proficiency')} placeholder="Native, Fluent, Intermediate" />
+        <Input label="Level (0-100)" value={f('level')} onChange={set('level')} type="number" />
+      </>);
       case 'overview': return (<>
+        <Input label="Display name" value={f('name')} onChange={set('name')} />
+        <Input label="Professional title" value={f('title')} onChange={set('title')} />
         <Input label="Hero Title" value={f('heroTitle')} onChange={set('heroTitle')} />
         <Input label="Hero Subtitle" value={f('heroSubtitle')} onChange={set('heroSubtitle')} />
+        <Textarea label="About Me (first paragraph)" value={f('aboutMe1')} onChange={set('aboutMe1')} rows={3} />
         <Textarea label="About Me Text" value={f('aboutMeText')} onChange={set('aboutMeText')} rows={5} />
-        <Input label="CV / Resume URL" value={f('cvUrl')} onChange={set('cvUrl')} />
+        <Textarea label="About Me (second paragraph)" value={f('aboutMe2')} onChange={set('aboutMe2')} rows={3} />
+        <Input label="Contact email" value={f('email')} onChange={set('email')} type="email" />
+        <Input label="Phone number" value={f('phone')} onChange={set('phone')} />
+        <Input label="Location" value={f('location')} onChange={set('location')} />
+        <Input label="Profile image URL" value={f('profileImage')} onChange={set('profileImage')} />
+        <MediaUploadField
+          label="Upload profile image (JPEG, PNG, or WebP; max 5 MB)"
+          accept="image/jpeg,image/png,image/webp"
+          value={f('profileImage')}
+          image
+          uploading={uploading}
+          onChange={e => handleMediaUpload(e, 'profile-image', 'profileImage')}
+        />
+        <Input label="CV URL" value={f('cvUrl')} onChange={set('cvUrl')} />
+        <Input label="Resume URL" value={f('resumeUrl')} onChange={set('resumeUrl')} />
+        <MediaUploadField
+          label="Upload CV (PDF; max 20 MB)"
+          accept="application/pdf,.pdf"
+          value={f('cvUrl')}
+          uploading={uploading}
+          onChange={e => handleMediaUpload(e, 'cv', 'cvUrl')}
+        />
+        <Input label="GitHub URL" value={f('socialGithub')} onChange={set('socialGithub')} />
+        <Input label="LinkedIn URL" value={f('socialLinkedin')} onChange={set('socialLinkedin')} />
+        <Input label="Instagram URL" value={f('socialInstagram')} onChange={set('socialInstagram')} />
+        <Input label="Twitter / X URL" value={f('socialTwitter')} onChange={set('socialTwitter')} />
+        <Input label="WhatsApp URL or number" value={f('socialWhatsapp')} onChange={set('socialWhatsapp')} />
         <Input label="Tools Used (split by comma)" value={f('toolsUsed')} onChange={set('toolsUsed')} />
       </>);
       default: return null;
@@ -256,8 +334,23 @@ export default function AdminPanel() {
   };
 
   const tabInfo = TABS.find(t => t.id === activeTab);
-  const itemLabel = (item) => item.title || item.name || item.company || item.category || 'Untitled';
-  const itemSub   = (item) => item.issuer || item.role || item.description || (Array.isArray(item.technologies) ? item.technologies.join(', ') : '') || '';
+  const itemLabel = (item) => item.email
+    ? `${item.firstName} ${item.lastName}`
+    : item.title || item.name || item.company || item.category || 'Untitled';
+  const itemSub = (item) => item.email
+    ? `${item.email}${item.phone ? ` · ${item.phone}` : ''} · ${new Date(item.createdAt).toLocaleString()}`
+    : item.issuer || item.role || item.description || item.proficiency || (Array.isArray(item.technologies) ? item.technologies.join(', ') : '') || '';
+
+  const markMessageRead = async (item) => {
+    try {
+      await axios.patch(`${API_URL}/contact-messages/${item._id}/read`, {}, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      fetchData(true);
+    } catch {
+      showToast('Could not update message status', 'error');
+    }
+  };
 
   return (
     <div className="admin-layout">
@@ -525,7 +618,7 @@ export default function AdminPanel() {
         <div style={{ flex: 1 }}>
           <p style={{ fontSize: '0.65rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.15em', padding: '0 1rem 0.75rem' }}>Management</p>
           {TABS.map(tab => (
-            <button key={tab.id} className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`} onClick={() => { setActiveTab(tab.id); setMobileNav(false); }}>
+            <button key={tab.id} className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`} onClick={() => { setForm({}); setShowForm(false); setActiveTab(tab.id); setMobileNav(false); }}>
               <span style={{ fontSize: '1.1rem' }}>{tab.icon}</span> {tab.label}
             </button>
           ))}
@@ -567,14 +660,16 @@ export default function AdminPanel() {
             )}
             
             <div style={{ marginBottom: '2.5rem' }}>
-              <span style={{ fontSize: '2rem' }}>{form._id ? '✍️' : '✨'}</span>
+              <span style={{ fontSize: '2rem' }}>{activeTab === 'contact-messages' ? '💬' : form._id ? '✍️' : '✨'}</span>
               <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginTop: '0.5rem' }}>
-                {form._id ? 'Edit Content' : 'Create New'}
+              {activeTab === 'contact-messages' ? 'Contact Inbox' : form._id ? 'Edit Content' : 'Create New'}
               </h3>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Fill in the details below to update your live site.</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              {activeTab === 'contact-messages' ? 'Messages submitted through the public contact form are saved here.' : 'Fill in the details below to update your live site.'}
+              </p>
             </div>
 
-            <form onSubmit={handleSave}>
+            {activeTab !== 'contact-messages' && <form onSubmit={handleSave}>
               <div style={{ display: 'grid', gap: '0.5rem' }}>
                 {/* Field, Input, and Textarea already use input-field class via the props I'll update below */}
                 {renderFormFields()}
@@ -588,7 +683,7 @@ export default function AdminPanel() {
                   <button type="button" onClick={() => { setForm({}); setShowForm(false); }} style={{ padding: '1.1rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-main)', fontWeight: 600, cursor: 'pointer', transition: '0.2s' }}>Cancel</button>
                 )}
               </div>
-            </form>
+            </form>}
           </section>
 
           {/* List Pane */}
@@ -603,7 +698,9 @@ export default function AdminPanel() {
               <div style={{ textAlign: 'center', padding: '6rem 0', background: 'rgba(15, 23, 42, 0.4)', borderRadius: '24px', border: '1px dashed var(--border)' }}>
                 <div style={{ fontSize: '3.5rem', marginBottom: '1.5rem' }}>📭</div>
                 <h4 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem' }}>No records yet</h4>
-                <p style={{ color: 'var(--text-muted)' }}>Start by creating your first entry on the left.</p>
+                <p style={{ color: 'var(--text-muted)' }}>
+                  {activeTab === 'contact-messages' ? 'Messages submitted through the contact form will appear here.' : 'Start by creating your first entry on the left.'}
+                </p>
               </div>
             ) : (
               <div style={{ display: 'grid', gap: '1rem' }}>
@@ -617,11 +714,23 @@ export default function AdminPanel() {
                       </div>
                     )}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '0.25rem', color: '#fff', wordBreak: 'break-word' }}>{itemLabel(item)}</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '0.25rem', color: '#fff', wordBreak: 'break-word' }}>
+                        {activeTab === 'contact-messages' ? `${item.firstName} ${item.lastName}` : itemLabel(item)}
+                        {activeTab === 'contact-messages' && !item.readAt && <span style={{ marginLeft: '0.5rem', color: '#60a5fa', fontSize: '0.75rem' }}>NEW</span>}
+                      </div>
                       <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: '1.5', wordBreak: 'break-word' }}>{itemSub(item)}</div>
+                      {activeTab === 'contact-messages' && (
+                        <>
+                          <a href={`mailto:${item.email}`} style={{ display: 'inline-block', marginTop: '0.5rem', color: '#60a5fa' }}>Reply by email</a>
+                          <p style={{ marginTop: '0.75rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.message}</p>
+                        </>
+                      )}
                     </div>
                     <div className="item-actions" style={{ alignSelf: 'flex-start' }}>
-                      <button onClick={() => handleEdit(item)} className="btn-action btn-edit" title="Edit Item" style={{ minWidth: '40px' }}>✏️</button>
+                      {activeTab !== 'contact-messages' && <button onClick={() => handleEdit(item)} className="btn-action btn-edit" title="Edit Item" style={{ minWidth: '40px' }}>✏️</button>}
+                      {activeTab === 'contact-messages' && !item.readAt && (
+                        <button onClick={() => markMessageRead(item)} className="btn-action btn-edit" title="Mark as read" style={{ minWidth: '40px' }}>✓</button>
+                      )}
                       {activeTab !== 'overview' && (
                         <button onClick={() => handleDelete(item._id, itemLabel(item))} className="btn-action btn-delete" title="Delete Item" style={{ minWidth: '40px' }}>🗑️</button>
                       )}
@@ -635,7 +744,7 @@ export default function AdminPanel() {
       </main>
 
       {/* Floating Action Button (Mobile Only) */}
-      {activeTab !== 'overview' && !showForm && (
+      {activeTab !== 'contact-messages' && !showForm && (
         <button className="btn-fab" onClick={() => { setForm({}); setShowForm(true); }}>+</button>
       )}
     </div>
@@ -643,26 +752,35 @@ export default function AdminPanel() {
 }
 
 /* ─── Image Field ────────────────────────────────── */
-function ImageField({ form, setForm, onUpload, uploading }) {
+function MediaUploadField({ label, accept, value, image = false, uploading, onChange }) {
+  return (
+    <Field label={label}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <input
+          type="file"
+          accept={accept}
+          onChange={onChange}
+          disabled={uploading}
+          aria-label={label}
+          className="input-field"
+        />
+        {uploading && <span style={{ color: 'var(--text-muted)' }}>Uploading…</span>}
+        {value && (image
+          ? <img src={value} alt="Profile image preview" style={{ width: '120px', height: '120px', objectFit: 'cover', borderRadius: '50%' }} />
+          : <a href={value} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)' }}>Open current CV</a>
+        )}
+      </div>
+    </Field>
+  );
+}
+
+function ImageField({ form, setForm }) {
   return (
     <Field label="Cloud Media (Image)">
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <input type="text" value={form.image || ''} placeholder="Paste URL or upload..."
+        <input type="text" value={form.image || ''} placeholder="Paste a public image URL"
           onChange={e => setForm(p => ({ ...p, image: e.target.value }))}
           className="input-field" />
-        
-        <label style={{ 
-          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', 
-          padding: '1rem', borderRadius: '12px', background: uploading ? 'var(--border)' : 'rgba(59, 130, 246, 0.1)', 
-          color: uploading ? 'var(--text-muted)' : 'var(--primary)', 
-          border: '2px dashed var(--primary)',
-          cursor: uploading ? 'not-allowed' : 'pointer', fontWeight: 700, fontSize: '0.95rem',
-          transition: '0.3s'
-        }} onMouseEnter={e => !uploading && (e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)')} 
-           onMouseLeave={e => !uploading && (e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)')}>
-          {uploading ? '⏳ Sending to Cloudinary...' : '☁️ Drag & Drop or Click to Upload'}
-          <input type="file" accept="image/*" onChange={onUpload} style={{ display: 'none' }} disabled={uploading} />
-        </label>
         
         {form.image && (
           <div style={{ 

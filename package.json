@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "@tailwindcss/vite": "^4.3.2",
     "autoprefixer": "^10.5.2",
     "axios": "^1.18.1",

@@ -5,43 +5,53 @@ import { ExternalLink, ArrowRight } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { useTheme } from "../context/ThemeProvider";
 import { fallbackOverview, fallbackProjects } from "../data/fallbackData";
+import { API_URL } from "../config/api";
 
-// Typing effect component
+const TYPING_TEXTS = [
+    "problem solving using AI",
+    "WEB DEVELOPER",
+    "MOBILE APP DEVELOPER",
+];
+
+const HOME_TECH_STACK = [
+    "HTML/CSS",
+    "React Native",
+    "Bootstrap",
+    "JavaScript",
+    "React",
+    "Tailwind",
+    "GitHub",
+    "MySQL",
+    "Supabase",
+    "Node.js",
+    "Python",
+    "SQLite",
+    "Firebase",
+    "Next.js",
+];
+
 function TypingHeading() {
-    const texts = [
-        "WEB DEVELOPER",
-        "MOBILE APP DEVELOPER",
-        "problem solving using AI",
-    ];
-
     const [text, setText] = useState("");
-    const [index, setIndex] = useState(0);
-    const [subIndex, setSubIndex] = useState(0);
+    const [phraseIndex, setPhraseIndex] = useState(0);
     const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
-        if (index === texts.length) setIndex(0);
+        const phrase = TYPING_TEXTS[phraseIndex];
+        let timeout;
 
-        const timeout = setTimeout(() => {
-            const current = texts[index];
-            if (!deleting) {
-                setText(current.substring(0, subIndex + 1));
-                setSubIndex(subIndex + 1);
-                if (subIndex + 1 === current.length) {
-                    setTimeout(() => setDeleting(true), 1500);
-                }
-            } else {
-                setText(current.substring(0, subIndex - 1));
-                setSubIndex(subIndex - 1);
-                if (subIndex - 1 === 0) {
-                    setDeleting(false);
-                    setIndex((index + 1) % texts.length);
-                }
-            }
-        }, deleting ? 50 : 100);
+        if (!deleting && text.length < phrase.length) {
+            timeout = setTimeout(() => setText(phrase.slice(0, text.length + 1)), 90);
+        } else if (!deleting) {
+            timeout = setTimeout(() => setDeleting(true), 1600);
+        } else if (text.length > 0) {
+            timeout = setTimeout(() => setText(phrase.slice(0, text.length - 1)), 40);
+        } else {
+            setDeleting(false);
+            setPhraseIndex(index => (index + 1) % TYPING_TEXTS.length);
+        }
 
         return () => clearTimeout(timeout);
-    }, [subIndex, index, deleting, texts]);
+    }, [text, phraseIndex, deleting]);
 
     return (
         <h3 className="text-lg sm:text-xl md:text-2xl font-semibold text-gray-700 dark:text-gray-300 mt-2 h-8 sm:h-10 md:h-12">
@@ -55,12 +65,17 @@ export default function Home() {
     const { theme } = useTheme();
     const [navbarHeight, setNavbarHeight] = useState(0);
     const [overview, setOverview] = useState({});
+    const [overviewLoaded, setOverviewLoaded] = useState(false);
     const [latestProject, setLatestProject] = useState(null);
+    const heroSubtitle = [overview.heroSubtitle, overview.tagline].find(
+        value => typeof value === "string" && value.trim() && value.trim().toLowerCase() !== "explore my projects"
+    ) || "web-app | mobile app developer | problem solving";
 
     const handleCVDownload = () => {
-        // Always use fallbackOverview.cvUrl to avoid stale API data overriding the link
-        const cvUrl = fallbackOverview.cvUrl;
-        window.open(cvUrl, '_blank');
+        const cvUrl = overview._id
+            ? overview.cvUrl || overview.resumeUrl
+            : overview.cvUrl || overview.resumeUrl || fallbackOverview.cvUrl;
+        if (cvUrl) window.open(cvUrl, '_blank', 'noopener,noreferrer');
     };
 
     // Calculate navbar height after component mounts
@@ -70,72 +85,27 @@ export default function Home() {
             if (navbar) {
                 setNavbarHeight(navbar.offsetHeight);
             } else {
-                setNavbarHeight(64);
+                setNavbarHeight(74);
             }
         };
 
         calculateNavbarHeight();
         window.addEventListener('resize', calculateNavbarHeight);
 
-        const ALLOWED_PROJECT_TITLES = [
-            "Fake News Detector",
-            "TutorZone – UI design",
-            "Personal Portfolio",
-            "Cavdar Multibrand Store",
-            "Aims Collection, E-Commerce Website",
-            "Fake Store – React + Axios",
-            "Initial SignIn Android View"
-        ];
-
-        const normalizeTitle = (title) => {
-            if (!title) return "";
-            return title.toLowerCase().replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim();
-        };
-
         const fetchData = async () => {
             try {
-                // Try remote first
                 const [overviewData, projects] = await Promise.all([
-                    fetch('https://portfolio-fuaq.onrender.com/api/portfolio/overview').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                    fetch('https://portfolio-fuaq.onrender.com/api/portfolio/projects').then(r => { if (!r.ok) throw new Error(); return r.json(); })
+                    fetch(`${API_URL}/overview`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_URL}/projects`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
                 ]);
                 setOverview(overviewData || {});
-                const merged = ALLOWED_PROJECT_TITLES.map(allowedTitle => {
-                    const normAllowed = normalizeTitle(allowedTitle);
-                    const fetchedProject = (projects || []).find(p => normalizeTitle(p.title) === normAllowed);
-                    return fetchedProject || fallbackProjects.find(p => normalizeTitle(p.title) === normAllowed);
-                }).filter(Boolean);
-
-                if (merged.length > 0) {
-                    const featured = merged.find(p => p.featured) || merged[0];
-                    setLatestProject(featured);
-                }
+                setLatestProject((projects || []).find(project => project.featured) || projects?.[0] || null);
             } catch (remoteErr) {
-                console.warn("Home: Remote fetch failed, trying local proxy fallback:", remoteErr);
-                try {
-                    // Fallback to local server proxy
-                    const [overviewData, projects] = await Promise.all([
-                        fetch('/api/overview').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                        fetch('/api/projects').then(r => { if (!r.ok) throw new Error(); return r.json(); })
-                    ]);
-                    setOverview(overviewData || {});
-                    const merged = ALLOWED_PROJECT_TITLES.map(allowedTitle => {
-                        const normAllowed = normalizeTitle(allowedTitle);
-                        const fetchedProject = (projects || []).find(p => normalizeTitle(p.title) === normAllowed);
-                        return fetchedProject || fallbackProjects.find(p => normalizeTitle(p.title) === normAllowed);
-                    }).filter(Boolean);
-
-                    if (merged.length > 0) {
-                        const featured = merged.find(p => p.featured) || merged[0];
-                        setLatestProject(featured);
-                    }
-                } catch (localErr) {
-                    console.error("Home: Both remote and local fetches failed, loading local fallback data:", localErr);
-                    setOverview(fallbackOverview);
-                    if (fallbackProjects && fallbackProjects.length > 0) {
-                        setLatestProject(fallbackProjects[0]);
-                    }
-                }
+                console.error("Home: Portfolio API request failed:", remoteErr);
+                setOverview(fallbackOverview);
+                setLatestProject(fallbackProjects?.[0] || null);
+            } finally {
+                setOverviewLoaded(true);
             }
         };
 
@@ -158,7 +128,7 @@ export default function Home() {
 
     return (
         <section
-            className="relative flex flex-col items-center justify-center gap-12 px-6 py-16 max-w-6xl mx-auto transition-colors duration-300 overflow-hidden"
+            className="relative flex flex-col items-center justify-center gap-12 px-6 py-16 max-w-7xl mx-auto transition-colors duration-300 overflow-hidden"
             style={{ paddingTop: `calc(1.5rem + ${navbarHeight}px)` }}
         >
             {/* Light mode gradient background */}
@@ -203,29 +173,25 @@ export default function Home() {
             <div className="flex flex-col-reverse md:flex-row items-center justify-center gap-8 md:gap-12 w-full mt-4 md:mt-0">
                 {/* Left Content */}
                 <div className="text-center md:text-left flex-1">
-                    <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight text-gray-900 dark:text-white">
+                    <h1 className="mb-2 text-4xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight text-gray-900 dark:text-white">
                         Hi, I'm{" "}
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 dark:from-purple-400 dark:to-pink-400">
-                            Waliullah
-                        </span>{" "}
-                        👋
-                    </h2>
+                        <span className="text-blue-600 dark:text-blue-400" style={{ fontSize: '1.5em', fontFamily: "'Inter', sans-serif" }}>
+                            {overview.name || fallbackOverview.name}
+                        </span>
+                    </h1>
 
                     <TypingHeading />
 
                     <p className="mt-4 text-base sm:text-lg md:text-xl text-gray-600 dark:text-gray-300 max-w-xl">
-                        mobile app developer | problem solving 
+                        {heroSubtitle}
                     </p>
 
                     {/* Tech Stack */}
                     <div className="mt-6 flex flex-wrap gap-2 py-2 justify-center md:justify-start">
-                        {["HTML/CSS", "react native ", "Bootstrap", "JavaScript", "React", "Tailwind", "Github", "mySQL"].map((tech, idx) => (
+                        {HOME_TECH_STACK.map((tech, idx) => (
                             <span
                                 key={idx}
-                                className={`px-3 py-1.5 rounded-full font-medium text-xs sm:text-sm ${idx % 2 === 0
-                                    ? "bg-blue-50 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
-                                    : "bg-purple-50 text-purple-800 dark:bg-purple-900/30 dark:text-purple-200"
-                                    }`}
+                                className="px-3 py-1.5 rounded-full font-medium text-xs sm:text-sm bg-blue-50 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
                             >
                                 {tech}
                             </span>
@@ -233,19 +199,18 @@ export default function Home() {
                     </div>
 
                     {/* Buttons */}
-                    <div className="mt-8 flex flex-row gap-4 justify-center md:justify-start">
+                    <div className="mt-10 sm:mt-12 flex flex-row gap-4 justify-center md:justify-start ">
                         <button
                             onClick={handleCVDownload}
-                            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-medium 
-                       bg-gradient-to-r from-blue-500 to-purple-500 text-white 
-                       hover:opacity-90 transition-all 
+                            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg cursor-pointer font-medium
+                       bg-blue-600 text-white hover:bg-white hover:text-black transition-all
                        text-sm sm:text-base shadow-md"
                         >
                             Download CV <ArrowRight size={16} />
                         </button>
                         <Link
                             to="/contact"
-                            className="flex items-center justify-center px-5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all text-sm sm:text-base border-opacity-70 bg-white/50 dark:bg-gray-800"
+                            className="flex items-center justify-center px-5 py-2.5 hover:bg-blue-600 rounded-lg border border-gray-300 dark:border-gray-600 font-medium text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all text-sm sm:text-base border-opacity-70 bg-white/50 dark:bg-gray-800"
                         >
                             Contact Me
                         </Link>
@@ -257,8 +222,8 @@ export default function Home() {
                     <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full blur-lg opacity-30 group-hover:opacity-40 transition-opacity"></div>
                     <div className="relative w-full h-full rounded-full overflow-hidden shadow-2xl ring-4 ring-white dark:ring-gray-800 group-hover:scale-105 transition-all">
                         <img
-                            src={profilePic}
-                            alt="waliullah"
+                            src={overview.profileImage || profilePic}
+                            alt={overview.name || fallbackOverview.name}
                             className="w-full h-full object-cover"
                         />
                     </div>
@@ -266,7 +231,7 @@ export default function Home() {
             </div>
 
             {/* About Me Card */}
-            <div className="w-full max-w-6xl mt-8 sm:mt-12 px-4 mx-auto">
+            <div className="w-full max-w-7xl mt-8 sm:mt-12 px-4 mx-auto">
                 <div
                     className="bg-white dark:bg-gray-800 rounded-2xl p-5 sm:p-6 md:p-8 shadow-xl 
                      border border-gray-100 dark:border-gray-700 
@@ -278,16 +243,22 @@ export default function Home() {
                     <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-3 sm:mb-4">
                         About Me
                     </h3>
-                    <p className="text-sm sm:text-base md:text-lg text-gray-600 dark:text-gray-300 text-justify leading-relaxed">
-                        I am currently completing my Bachelor's in Computer Science at City
-                        University of Science and Information Technology, Peshawar, while
-                        simultaneously advancing my expertise in mobile app development and web app development.
-                    </p>
-                    <p className="mt-3 sm:mt-4 text-sm sm:text-base md:text-lg text-gray-600 dark:text-gray-300 text-justify leading-relaxed">
-                        I specialize in creating modern and scalable web applications, mobile application that
-                        prioritize performance, responsiveness, and exceptional user
-                        experiences.
-                    </p>
+                    {overviewLoaded ? <>
+                        <p className="text-sm sm:text-base md:text-lg text-gray-600 dark:text-gray-300 text-justify leading-relaxed">
+                            {overview.aboutMe1 || "I am currently completing my Bachelor's in Computer Science at City University of Science and Information Technology, Peshawar, while simultaneously advancing my expertise in mobile and web application development."}
+                        </p>
+                        <p className="mt-3 sm:mt-4 text-sm sm:text-base md:text-lg text-gray-600 dark:text-gray-300 text-justify leading-relaxed">
+                            {overview.aboutMe2 || "I specialize in creating modern and scalable web applications and mobile applications that prioritize performance, responsiveness, and exceptional user experiences."}
+                        </p>
+                    </> : (
+                        <div role="status" aria-label="Loading about information" className="space-y-3 animate-pulse">
+                            <div className="h-4 rounded bg-gray-200 dark:bg-gray-700" />
+                            <div className="h-4 w-11/12 rounded bg-gray-200 dark:bg-gray-700" />
+                            <div className="h-4 w-4/5 rounded bg-gray-200 dark:bg-gray-700" />
+                            <div className="mt-5 h-4 rounded bg-gray-200 dark:bg-gray-700" />
+                            <div className="h-4 w-10/12 rounded bg-gray-200 dark:bg-gray-700" />
+                        </div>
+                    )}
                     <div className="text-center mt-6 sm:mt-8">
                         <Link
                             to="/about"
@@ -300,29 +271,29 @@ export default function Home() {
             </div>
 
             {/* Latest Work Card */}
-            <div className="w-full max-w-6xl mt-12 sm:mt-16 px-4 mx-auto">
+            <div className="w-full max-w-7xl mt-12 sm:mt-16 px-4 mx-auto">
                 <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 text-center">
                     Recent Work
                 </h3>
-                <div className="group relative bg-white dark:bg-gray-800 rounded-2xl overflow-hidden shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(16,185,129,0.6)] hover:border-emerald-400">
+                {latestProject ? <div className="group relative bg-white dark:bg-gray-800 rounded-2xl overflow-hidden shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(16,185,129,0.6)] hover:border-emerald-400">
                     <div className="w-full h-48 sm:h-60 md:h-72 lg:h-80 bg-gray-200 dark:bg-gray-700 overflow-hidden">
                         <img
-                            src={latestProject?.image || ""}
-                            alt={latestProject?.title || "Latest Project"}
+                            src={latestProject.image || ""}
+                            alt={latestProject.title || "Latest Project"}
                             className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-500"
                         />
                     </div>
 
                     <div className="p-4 sm:p-6 flex flex-col gap-3 sm:gap-4">
                         <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-purple-400 transition-colors">
-                            {latestProject?.title || "portfolio website"}
+                            {latestProject.title}
                         </h3>
                         <p className="text-gray-600 dark:text-gray-300 text-xs sm:text-sm md:text-base">
-                            {latestProject?.description || "A full-stack modern platform built with the MERN stack."}
+                            {latestProject.description}
                         </p>
 
                         <div className="flex flex-wrap gap-1 sm:gap-2">
-                            {(latestProject?.technologies || ["React", "Express", "MongoDB", "Node.js"]).map((tech, idx) => (
+                            {(latestProject.technologies || []).map((tech, idx) => (
                                 <span
                                     key={idx}
                                     className="px-2 sm:px-3 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-full text-xs sm:text-sm font-medium"
@@ -333,34 +304,35 @@ export default function Home() {
                         </div>
 
                         <div className="flex flex-col sm:flex-row justify-between items-center mt-3 sm:mt-4 gap-3 sm:gap-4">
-                            <Link
-                                to={latestProject?.live || "#"}
-                                className="flex items-center text-blue-600 dark:text-purple-400 hover:underline font-medium text-sm sm:text-base"
-                            >
-                                View Details <ArrowRight size={16} className="ml-1" />
-                            </Link>
+                            {latestProject.live && (
+                                <a href={latestProject.live} target="_blank" rel="noopener noreferrer"
+                                    className="flex items-center text-blue-600 dark:text-blue-400 hover:underline font-medium text-sm sm:text-base">
+                                    View Project <ArrowRight size={16} className="ml-1" />
+                                </a>
+                            )}
 
                             <div className="flex gap-2 sm:gap-3">
-                                <a
-                                    href={latestProject?.github || "#"}
+                                {latestProject.github && <a
+                                    href={latestProject.github}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="p-2 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                                    aria-label="Project source code"
                                 >
                                     <FaGithub size={16} className="sm:w-4 sm:h-4" />
-                                </a>
-                                <a
-                                    href={latestProject?.live || "#"}
+                                </a>}
+                                {latestProject.live && <a
+                                    href={latestProject.live}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="p-2 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
                                 >
                                     <ExternalLink size={16} className="sm:w-4 sm:h-4" />
-                                </a>
+                                </a>}
                             </div>
                         </div>
                     </div>
-                </div>
+                </div> : <p className="text-center text-gray-600 dark:text-gray-300">Add a project in the admin panel to feature it here.</p>}
             </div>
 
             {/* View All Projects Button */}

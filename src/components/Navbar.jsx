@@ -47,7 +47,7 @@ function Navbar() {
                     : "bg-transparent shadow-none"
                 }`}
         >
-            <div className="flex items-center justify-between w-full max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="flex items-center justify-between w-full max-w-7xl mx-auto px-4 sm:px-6">
                 <Link
                     to="/"
                     className={`text-lg sm:text-xl md:text-2xl font-bold transition-colors duration-300 ${theme === "dark" ? "text-purple-400" : "text-blue-600"

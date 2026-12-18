@@ -1,0 +1,14 @@
+# Waliullah Portfolio
+
+Waliullah is a web and mobile application developer based in Peshawar, Pakistan.
+
+## Pages
+
+- [Home](https://portfolio-waliullah.vercel.app/)
+- [About](https://portfolio-waliullah.vercel.app/about)
+- [Projects](https://portfolio-waliullah.vercel.app/projects)
+- [Contact](https://portfolio-waliullah.vercel.app/contact)
+
+## Expertise
+
+Waliullah develops applications with React, React Native, JavaScript, Tailwind CSS, Bootstrap, HTML, CSS, Python, PHP, MySQL, Node.js, Express, MongoDB, Git, and GitHub.

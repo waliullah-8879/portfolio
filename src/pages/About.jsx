@@ -5,11 +5,13 @@ import "react-responsive-carousel/lib/styles/carousel.min.css";
 
 import { ArrowDown, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react";
 import { fallbackOverview, fallbackSkills, fallbackCertificates, fallbackInternships } from "../data/fallbackData";
+import { API_URL } from "../config/api";
 
 export default function About() {
     const [expandedCategory, setExpandedCategory] = useState(null);
     const [currentSkillSet, setCurrentSkillSet] = useState(0);
     const [navbarHeight, setNavbarHeight] = useState(0);
+    const [overviewLoaded, setOverviewLoaded] = useState(false);
 
     useEffect(() => {
         const calculateNavbarHeight = () => {
@@ -24,62 +26,54 @@ export default function About() {
         calculateNavbarHeight();
         window.addEventListener('resize', calculateNavbarHeight);
 
-        // Always ensure Mobile App Development category is present
-        const MOBILE_SKILL = {
-            category: "Mobile App Development",
-            technologies: ["React Native", "Firebase", "Appwrite", "React Native Maps", "Expo", "Android SDK", "UI/UX Design", "Push Notifications"]
-        };
         const mergeSkills = (skills) => {
-            let list = [...(skills || [])];
-            // Normalize skills to consistently have category and technologies properties
-            list = list.map(s => ({
+            return (skills || []).map(s => ({
                 category: s.category || s.name || "",
                 technologies: s.technologies || s.items || []
             }));
-            // Add Mobile App Development if not already present
-            const hasMobile = list.some(s => s.category?.toLowerCase().includes("mobile"));
-            if (!hasMobile) list = [...list, MOBILE_SKILL];
-            // Swap Networking & Cisco with Mobile App Development positions
-            const netIdx = list.findIndex(s => s.category?.toLowerCase().includes("networking"));
-            const mobIdx = list.findIndex(s => s.category?.toLowerCase().includes("mobile"));
-            if (netIdx !== -1 && mobIdx !== -1) {
-                [list[netIdx], list[mobIdx]] = [list[mobIdx], list[netIdx]];
-            }
-            return list;
         };
 
         const fetchData = async () => {
-            // Always use local fallback for certificates (remote DB has stale data)
-            setCertificates(fallbackCertificates || []);
-
             try {
                 // Try remote first for other data
-                const [interns, skills, overviewData] = await Promise.all([
-                    fetch('https://portfolio-fuaq.onrender.com/api/portfolio/internships').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                    fetch('https://portfolio-fuaq.onrender.com/api/portfolio/skills').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                    fetch('https://portfolio-fuaq.onrender.com/api/portfolio/overview').then(r => { if (!r.ok) throw new Error(); return r.json(); })
+                const [interns, skills, overviewData, certificatesData, languagesData] = await Promise.all([
+                    fetch(`${API_URL}/internships`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_URL}/skills`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_URL}/overview`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_URL}/certificates`).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                    fetch(`${API_URL}/languages`).then(r => { if (!r.ok) throw new Error(); return r.json(); })
                 ]);
                 setInternships(interns || []);
                 setSkillsData(mergeSkills(skills));
                 setOverview(overviewData || {});
+                setCertificates(certificatesData || []);
+                setLanguages(languagesData || []);
             } catch (remoteErr) {
                 console.warn("About: Remote fetch failed, trying local proxy fallback:", remoteErr);
                 try {
                     // Fallback to local server proxy
-                    const [interns, skills, overviewData] = await Promise.all([
+                    const [interns, skills, overviewData, certificatesData, languagesData] = await Promise.all([
                         fetch('/api/internships').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
                         fetch('/api/skills').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
-                        fetch('/api/overview').then(r => { if (!r.ok) throw new Error(); return r.json(); })
+                        fetch('/api/overview', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                        fetch('/api/certificates').then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+                        fetch('/api/languages').then(r => { if (!r.ok) throw new Error(); return r.json(); })
                     ]);
                     setInternships(interns || []);
                     setSkillsData(mergeSkills(skills));
                     setOverview(overviewData || {});
+                    setCertificates(certificatesData || []);
+                    setLanguages(languagesData || []);
                 } catch (localErr) {
                     console.error("About: Both remote and local fetches failed, loading local fallback data:", localErr);
                     setInternships(fallbackInternships || []);
                     setSkillsData(mergeSkills(fallbackSkills));
                     setOverview(fallbackOverview || {});
+                    setCertificates(fallbackCertificates || []);
+                    setLanguages([]);
                 }
+            } finally {
+                setOverviewLoaded(true);
             }
         };
 
@@ -91,17 +85,16 @@ export default function About() {
     const [certificates, setCertificates] = useState([]);
     const [internships, setInternships] = useState([]);
     const [skillsData, setSkillsData] = useState([]);
+    const [languages, setLanguages] = useState([]);
     const [overview, setOverview] = useState({});
 
-    const toolsUsed = overview.toolsUsed?.length > 0 ? overview.toolsUsed : [
+    const toolsUsed = Array.isArray(overview.toolsUsed) ? overview.toolsUsed : [
         "HTML/CSS", "react native", "Bootstrap", "JavaScript", "React", "Tailwind",
         "Github", "Php", "Blender", "RestApis", "Python", "MySQL",
         "Generative AI", "Cisco Packet Tracer", "Network Essentials", "Machine Learning"
     ];
 
-    const skillSets = skillsData.length > 0
-        ? skillsData.map(s => ({ title: s.category, skills: s.technologies }))
-        : [{ title: 'Loading...', skills: [] }];
+    const skillSets = skillsData.map(s => ({ title: s.category, skills: s.technologies }));
 
 
 
@@ -129,53 +122,78 @@ export default function About() {
     );
 
     const handleCVDownload = () => {
-        const cvUrl = overview.cvUrl || "https://drive.google.com/file/d/1zqWkUkjK718UCRa1PkvlqkbeJcGXV93u/view?usp=sharing";
-        window.open(cvUrl, '_blank');
+        const cvUrl = overview._id
+            ? overview.cvUrl || overview.resumeUrl
+            : overview.cvUrl || overview.resumeUrl || fallbackOverview.cvUrl;
+        if (cvUrl) window.open(cvUrl, '_blank', 'noopener,noreferrer');
     };
 
     return (
         <section
-            className="px-4 sm:px-6 py-12 sm:py-16 space-y-8 sm:space-y-12 max-w-6xl mx-auto"
+            className="px-4 sm:px-6 py-12 sm:py-16 space-y-8 sm:space-y-12 max-w-7xl mx-auto"
             style={{ paddingTop: `${navbarHeight}px` }}
         >
             <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 sm:p-8 shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(59,130,246,0.6)] hover:border-blue-400">
                 <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-4 text-center">
                     About Me
                 </h1>
-                <p className="text-sm sm:text-md text-gray-600 dark:text-gray-300 text-justify leading-relaxed mb-4">
-                    I am waliullah, a Computer Science student at CUSIT,
+                {overviewLoaded ? <>
+                    <p className="text-sm sm:text-md text-gray-600 dark:text-gray-300 text-justify leading-relaxed mb-4">
+                        {overview.aboutMe1 || `I am ${overview.name || fallbackOverview.name}, a Computer Science student at CUSIT,
                     passionate about building modern, responsive, and scalable web
                     applications, mobile applications using the MERN stack, and react native. I have experience in Fullstack development and AI problem solving,
-                    and continuously work to improve my skills.
-                </p>
+                    and continuously work to improve my skills.`}
+                    </p>
 
-                <p className="text-sm sm:text-md text-gray-600 dark:text-gray-300 text-justify leading-relaxed mb-4">
-                    {overview.aboutMeText || `Throughout my career, I have used tools like React, react native(expo and CLI), Bootstrap,
+                    <p className="text-sm sm:text-md text-gray-600 dark:text-gray-300 text-justify leading-relaxed mb-4">
+                        {overview.aboutMe2 || overview.aboutMeText || `Throughout my career, I have used tools like React, react native(expo and CLI), Bootstrap,
           Php, JavaScript, Tailwind CSS, node.js and express.js. Continuous practice is
           key — skills get rusty if you stop using them, so I keep sharpening my
           knowledge through projects and learning.
           Here are some tools and techniques that I have used while making projects.`}
-                </p>
+                    </p>
 
-                <div className="mt-4 flex flex-wrap justify-center gap-2 sm:gap-3">
-                    {toolsUsed.map((tool, idx) => (
-                        <span
-                            key={idx}
-                            className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-gradient-to-r from-blue-100 to-purple-100 
+                    <div className="mt-4 flex flex-wrap justify-center gap-2 sm:gap-3">
+                        {toolsUsed.map((tool, idx) => (
+                            <span
+                                key={idx}
+                                className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-full bg-gradient-to-r from-blue-100 to-purple-100
                          dark:from-gray-700 dark:to-gray-800 
                          text-gray-800 dark:text-gray-200 font-medium text-xs sm:text-sm shadow-sm"
-                        >
-                            {tool}
-                        </span>
-                    ))}
-                </div>
+                            >
+                                {tool}
+                            </span>
+                        ))}
+                    </div>
+                </> : (
+                    <div role="status" aria-label="Loading about information" className="space-y-3 animate-pulse">
+                        <div className="h-4 rounded bg-gray-200 dark:bg-gray-700" />
+                        <div className="h-4 w-11/12 rounded bg-gray-200 dark:bg-gray-700" />
+                        <div className="h-4 w-4/5 rounded bg-gray-200 dark:bg-gray-700" />
+                    </div>
+                )}
+
+                {languages.length > 0 && (
+                    <div className="mt-6">
+                        <h2 className="text-lg font-bold text-gray-900 dark:text-white text-center mb-3">Languages</h2>
+                        <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
+                            {languages.map((language, idx) => (
+                                <span
+                                    key={language._id || idx}
+                                    className="px-3 py-1.5 rounded-full bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200 font-medium text-xs sm:text-sm"
+                                >
+                                    {language.name}{language.proficiency ? ` - ${language.proficiency}` : ''}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 <div className="flex justify-center mt-6">
                     <button
                         onClick={handleCVDownload}
-                        className="flex items-center justify-center gap-2 px-4 sm:px-5 md:px-6 py-2.5 sm:py-3 rounded-lg font-medium 
-                     bg-gradient-to-r from-blue-600 to-purple-600 text-white 
-                     hover:from-blue-700 hover:to-purple-700 transition-all duration-300 
+                        className="flex items-center justify-center gap-2 px-4 sm:px-5 md:px-6 py-2.5 sm:py-3 rounded-lg font-medium
+                     bg-blue-600 text-white hover:bg-blue-700 transition-all duration-300
                      shadow-lg hover:shadow-xl hover:scale-105 focus:outline-none 
                      focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 text-sm sm:text-base"
                     >
@@ -238,7 +256,7 @@ export default function About() {
                         <div className="relative bg-gray-50 dark:bg-gray-700 rounded-xl p-4 sm:p-6 min-h-[14rem] md:h-64 flex flex-col justify-between">
                             <div className="text-center mb-3 sm:mb-4">
                                 <h3 className="text-base sm:text-lg md:text-xl font-semibold text-gray-800 dark:text-white">
-                                    {skillSets[currentSkillSet]?.title}
+                                    {skillSets[currentSkillSet]?.title || "No skills added yet"}
                                 </h3>
                             </div>
 
@@ -256,7 +274,7 @@ export default function About() {
                                 ))}
                             </div>
 
-                            <button
+                            {skillSets.length > 1 && <button
                                 onClick={prevSkillSet}
                                 className="absolute left-1 sm:left-2 top-1/2 -translate-y-1/2 
                            bg-black/50 hover:bg-black/70 text-white 
@@ -265,9 +283,9 @@ export default function About() {
                                 aria-label="Previous skills"
                             >
                                 <ChevronLeft size={16} className="sm:w-4 sm:h-4 md:w-5 md:h-5" />
-                            </button>
+                            </button>}
 
-                            <button
+                            {skillSets.length > 1 && <button
                                 onClick={nextSkillSet}
                                 className="absolute right-1 sm:right-2 top-1/2 -translate-y-1/2 
                            bg-black/50 hover:bg-black/70 text-white 
@@ -276,9 +294,9 @@ export default function About() {
                                 aria-label="Next skills"
                             >
                                 <ChevronRight size={16} className="sm:w-4 sm:h-4 md:w-5 md:h-5" />
-                            </button>
+                            </button>}
 
-                            <div className="flex justify-center gap-3 sm:gap-4 sm:hidden mt-3">
+                            {skillSets.length > 1 && <div className="flex justify-center gap-3 sm:gap-4 sm:hidden mt-3">
                                 <button
                                     onClick={prevSkillSet}
                                     className="p-2 bg-black/50 text-white rounded-full"
@@ -293,9 +311,9 @@ export default function About() {
                                 >
                                     <ChevronRight size={16} />
                                 </button>
-                            </div>
+                            </div>}
 
-                            <div className="flex justify-center mt-3 sm:mt-4 space-x-2">
+                            {skillSets.length > 1 && <div className="flex justify-center mt-3 sm:mt-4 space-x-2">
                                 {skillSets.map((_, idx) => (
                                     <button
                                         key={idx}
@@ -307,13 +325,13 @@ export default function About() {
                                         aria-label={`Go to skill set ${idx + 1}`}
                                     />
                                 ))}
-                            </div>
+                            </div>}
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div className="hidden">
+            {internships.length > 0 && <div>
                 <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 sm:p-8 shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(16,185,129,0.6)] hover:border-emerald-400">
                     <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-6 sm:mb-8 text-center">
                         INTERNSHIPS
@@ -333,25 +351,26 @@ export default function About() {
                     >
                         {internships.map((intern, idx) => (
                             <div key={idx} className="flex flex-col items-center text-center">
-                                <img
+                                {intern.image && <img
                                     src={intern.image}
-                                    alt={intern.company}
+                                    alt={intern.company || "Internship"}
                                     className="w-full max-h-[300px] sm:max-h-[350px] md:max-h-[400px] object-contain rounded-t-2xl"
-                                />
+                                />}
                                 <div className="p-4 sm:p-6 bg-gray-50 dark:bg-gray-700 rounded-b-2xl w-full">
                                     <h4 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mb-1">
                                         {intern.role}
                                     </h4>
                                     <p className="text-gray-600 dark:text-gray-300 mb-2 text-sm sm:text-base">{intern.company}</p>
+                                    {(intern.startDate || intern.endDate) && <p className="text-gray-500 dark:text-gray-400 mb-2 text-xs sm:text-sm">{[intern.startDate, intern.endDate].filter(Boolean).join(" - ")}</p>}
                                     <p className="text-gray-600 dark:text-gray-300 text-xs sm:text-sm">{intern.description}</p>
                                 </div>
                             </div>
                         ))}
                     </Carousel>
                 </div>
-            </div>
+            </div>}
 
-            <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 sm:p-8 shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(139,92,246,0.6)] hover:border-purple-400">
+            {certificates.length > 0 ? <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 sm:p-8 shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(139,92,246,0.6)] hover:border-purple-400">
                 <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-6 sm:mb-8 text-center">
                     CERTIFICATIONS
                 </h3>
@@ -370,23 +389,24 @@ export default function About() {
                 >
                     {certificates.map((cert, idx) => (
                         <div key={idx} className="flex flex-col items-center text-center">
-                            <img
+                            {cert.image && <img
                                 src={cert.image}
                                 alt={cert.name}
                                 className="w-full max-h-[300px] sm:max-h-[350px] md:max-h-[400px] object-contain rounded-t-2xl"
-                            />
+                            />}
                             <div className="p-4 sm:p-6 bg-gray-50 dark:bg-gray-700 rounded-b-2xl w-full">
                                 <h4 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mb-1">{cert.name}</h4>
                                 <p className="text-gray-600 dark:text-gray-300 mb-2 text-sm sm:text-base">{cert.issuer}</p>
+                                {cert.date && <p className="text-gray-500 dark:text-gray-400 mb-2 text-xs sm:text-sm">{cert.date}</p>}
                                 <div className="flex justify-center gap-2 sm:gap-3 mt-4">
-                                    <a
-                                        href={cert.pdf}
+                                    {(cert.pdf || cert.link) && <a
+                                        href={cert.pdf || cert.link}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm shadow-md transition-colors"
                                     >
-                                        View PDF
-                                    </a>
+                                        {cert.pdf ? "View PDF" : "View Certificate"}
+                                    </a>}
                                     {cert.badgeLink && cert.badgeLink !== "#" && (
                                         <a
                                             href={cert.badgeLink}
@@ -402,7 +422,7 @@ export default function About() {
                         </div>
                     ))}
                 </Carousel>
-            </div>
+            </div> : <p className="text-center text-gray-600 dark:text-gray-300">No certificates have been added yet.</p>}
         </section>
     );
 }

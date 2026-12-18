@@ -41,7 +41,7 @@ export const fallbackProjects = [
         image: portfolioImg,
         github: "https://github.com/waliullah-8879/Portfolio",
         live: "https://portfolio-waliullah.vercel.app",
-        technologies: ["React", "NodeJS", "ReactJS", "MongoDB"],
+        technologies: ["React", "Node.js", "Express", "PostgreSQL"],
         category: ["react"],
         featured: false
     },
@@ -100,6 +100,17 @@ export const fallbackProjects = [
         featured: false
     },
     {
+        _id: "e-commerce-task-2",
+        title: "Northstar Supply Co.",
+        description: "An internship-grade MERN commerce platform with a React storefront, server-owned pricing, stock-safe checkout, JWT authentication, and role-based administration.",
+        image: "https://opengraph.githubassets.com/1/waliullah-8879/E-Commerce-task-2",
+        github: "https://github.com/waliullah-8879/E-Commerce-task-2",
+        live: "https://e-commerce-nine-theta-95.vercel.app",
+        technologies: ["React", "Vite", "Express", "MongoDB", "Mongoose", "JWT"],
+        category: ["react"],
+        featured: true
+    },
+    {
         _id: "69ccf92c2aa721941e525f05",
         title: "Aims Collection, E-Commerce Website",
         description: "Web storefront featuring seamless responsive product catalogs, details modal, cart checkout, and SVG transitions.",
@@ -133,7 +144,7 @@ export const fallbackProjects = [
 
 export const fallbackSkills = [
     { name: "Frontend Development", items: ["HTML5", "CSS3", "JavaScript (ES6+)", "React.js", "React Native", "Tailwind CSS", "Bootstrap", "Framer Motion"] },
-    { name: "Backend & Databases", items: ["Node.js", "Express.js", "MongoDB", "MySQL", "PHP", "RESTful APIs", "firebase"] },
+    { name: "Backend & Databases", items: ["Node.js", "Express.js", "PostgreSQL", "MySQL", "PHP", "RESTful APIs", "firebase"] },
     { name: "Tools & Technologies", items: ["Git", "GitHub", "Vite", "npm", "Postman", "Figma"] }
 ];
 

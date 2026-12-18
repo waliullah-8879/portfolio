@@ -1,12 +1,14 @@
 import jwt from 'jsonwebtoken'
 
-const SECRET = process.env.JWT_SECRET || 'portfolio_secret_key'
-
 export function authMiddleware(req, res, next) {
-    const token = req.headers.authorization?.split(' ')[1]
+    const authorization = req.headers.authorization
+    const token = authorization?.startsWith('Bearer ')
+        ? authorization.slice(7)
+        : authorization
     if (!token) return res.status(401).json({ message: 'No token provided' })
     try {
-        req.user = jwt.verify(token, SECRET)
+        if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not configured')
+        req.user = jwt.verify(token, process.env.JWT_SECRET)
         next()
     } catch {
         res.status(401).json({ message: 'Invalid token' })

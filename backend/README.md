@@ -1,0 +1,75 @@
+# Portfolio API
+
+The API stores portfolio content in PostgreSQL. It does not create, bundle, or
+default to a local database; provide a connection string for a PostgreSQL
+database you control.
+
+## Configure
+
+1. Copy `.env.example` to `.env` if you do not already have a local
+   `backend/.env`.
+2. Set `DATABASE_URL` to your PostgreSQL connection string and `JWT_SECRET` to
+   a strong random secret.
+3. Keep `.env` private and configure the same values as environment variables
+   in your backend hosting provider.
+4. From this directory, install dependencies and start the API:
+
+   ```sh
+   npm install
+   npm start
+   ```
+
+On startup the API creates its required tables if they do not already exist.
+This only creates missing tables; it does not erase existing data. Legacy
+content is not imported automatically on startup; use the explicit migration
+command below when you want to copy it.
+
+To import the current public content from the legacy API into PostgreSQL, set
+`LEGACY_API_URL` to its `/api/portfolio` base URL and run:
+
+```powershell
+$env:LEGACY_API_URL = "https://your-old-api.example.com/api/portfolio"
+npm run migrate-legacy-api
+```
+
+The migration imports projects, certificates, internships, skills, and the
+overview in one transaction. It keeps existing PostgreSQL records intact and
+skips duplicate IDs, so rerunning it will not overwrite admin changes. Add
+languages manually if the legacy API does not expose them.
+
+For this project, the Neon CLI writes its environment values to the repository
+root. The backend loads `backend/.env`, so its `DATABASE_URL` must be set there
+when running the backend locally.
+
+When deploying the API on Render, set the service root directory to `backend`,
+use `npm install` as the build command and `npm start` as the start command.
+Add `DATABASE_URL` and `JWT_SECRET` in the Render service's environment settings.
+For admin uploads, also set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AWS_ENDPOINT_URL_S3`, and `AWS_REGION` from the production Neon branch's
+Object Storage environment. Uploads are stored in the public-read
+`portfolio-media` bucket. Locally, after deploying the bucket, run this from
+the repository root:
+
+```sh
+neon env pull --service object-storage --file backend/.env
+```
+
+In Render, add those four values to the backend service's environment settings.
+For the Vercel frontend, set `VITE_API_URL` to the deployed API's
+`/api/portfolio` URL and redeploy after changing it.
+
+Create the first admin account by setting `ADMIN_USERNAME` and `ADMIN_PASSWORD`
+and running:
+
+```sh
+npm run create-admin
+```
+
+Content can then be added and edited through the portfolio admin interface.
+The frontend's `VITE_API_URL` should point to this backend's `/api/portfolio`
+endpoint.
+
+Messages submitted through the public contact form are saved in PostgreSQL and
+shown in the admin dashboard's **Messages** inbox. This does not send email
+notifications; an admin can read and reply to each sender using the email
+address stored with the message.
