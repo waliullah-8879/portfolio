@@ -58,6 +58,15 @@ In Render, add those four values to the backend service's environment settings.
 For the Vercel frontend, set `VITE_API_URL` to the deployed API's
 `/api/portfolio` URL and redeploy after changing it.
 
+When deploying the API as a separate Vercel project, set the root directory to
+`backend`, select the Express preset, and leave the build command and output
+directory at their defaults. The `api/[...path].js` function forwards API
+requests to the shared Express app. Add `DATABASE_URL` and `JWT_SECRET` as
+Production environment variables; add the four `AWS_*` variables only if
+profile-image and CV uploads are needed. Vercel's default 4.5 MB request-body
+limit is smaller than the backend's 20 MB CV limit, so larger uploads require
+a direct-to-storage upload flow.
+
 Create the first admin account by setting `ADMIN_USERNAME` and `ADMIN_PASSWORD`
 and running:
 
