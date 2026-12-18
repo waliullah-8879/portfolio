@@ -1,6 +1,6 @@
 import dotenv from 'dotenv'
 import { pool } from './db.js'
-import app, { initializeAppDatabase } from './app.js'
+import app, { initializeAppDatabase } from './index.js'
 
 dotenv.config()
 
