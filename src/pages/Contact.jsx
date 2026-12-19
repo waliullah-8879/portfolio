@@ -21,11 +21,13 @@ export default function Contact() {
         lastName: "",
         email: "",
         phone: "",
+        phoneConsent: false,
         message: "",
     });
     const [errors, setErrors] = useState({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
+    const [submissionNotice, setSubmissionNotice] = useState("");
     const [navbarHeight, setNavbarHeight] = useState(0);
     const [overview, setOverview] = useState(fallbackOverview);
 
@@ -58,10 +60,10 @@ export default function Contact() {
     }, []);
 
     const handleChange = (e) => {
-        const { name, value } = e.target;
+        const { name, value, type, checked } = e.target;
         setFormData((prev) => ({
             ...prev,
-            [name]: value,
+            [name]: type === "checkbox" ? checked : value,
         }));
 
         if (errors[name]) {
@@ -84,9 +86,12 @@ export default function Contact() {
             newErrors.email = "Please enter a valid email address";
         }
 
-        if (formData.phone && !/^3\d{9}$/.test(formData.phone)) {
+        if (formData.phone && !/^(?:3\d{9}|03\d{9})$/.test(formData.phone.replace(/\D/g, ""))) {
             newErrors.phone =
-                "Please enter a valid Pakistani phone number (10 digits starting with 3)";
+                "Enter a Pakistani mobile number (10 digits starting with 3, or 11 digits starting with 03)";
+        }
+        if (formData.phoneConsent && !formData.phone) {
+            newErrors.phone = "Enter your phone number before choosing phone replies";
         }
 
         if (!formData.message.trim()) {
@@ -120,12 +125,29 @@ export default function Contact() {
                 throw new Error(result.message || "Failed to send message. Please try again.");
             }
 
+            const notifications = result.notifications || {};
+            const notificationStatuses = [notifications.email?.status, notifications.phone?.status];
+            const ownerWasNotified = notificationStatuses.includes("sent");
+            const notificationFailed = notificationStatuses.some(status =>
+                status === "failed" || status === "invalid_configuration"
+            );
+            const alertsAreUnconfigured = notificationStatuses.every(status =>
+                !status || status === "not_configured"
+            );
+            setSubmissionNotice(ownerWasNotified && notificationFailed
+                ? "Your message was saved and the owner was notified through some channels, but another alert failed."
+                : ownerWasNotified
+                    ? "Your message was saved. The portfolio owner was notified through the configured channels."
+                    : alertsAreUnconfigured
+                        ? "Your message was saved in the inbox. The owner’s email/phone alerts are not configured yet."
+                        : "Your message was saved in the inbox, but the owner could not be notified.");
             setIsSubmitted(true);
             setFormData({
                 firstName: "",
                 lastName: "",
                 email: "",
                 phone: "",
+                phoneConsent: false,
                 message: "",
             });
         } catch (error) {
@@ -190,7 +212,7 @@ export default function Contact() {
                             Message Received
                         </h2>
                         <p className="text-gray-600 dark:text-gray-300 mb-6 text-sm sm:text-base">
-                            Your message was saved to the portfolio inbox. I'll get back to you as soon as possible.
+                            {submissionNotice || "Your message was saved to the portfolio inbox. I'll get back to you as soon as possible."}
                         </p>
                         <button
                             onClick={() => setIsSubmitted(false)}
@@ -450,6 +472,18 @@ export default function Contact() {
                                     <p className="text-red-500 text-xs sm:text-sm mt-1 flex items-center">
                                         <AlertCircle size={12} className="mr-1" /> {errors.phone}
                                     </p>
+                                )}
+                                {formData.phone && (
+                                    <label className={`mt-3 flex items-start gap-2 text-xs sm:text-sm ${theme === "dark" ? "text-gray-300" : "text-gray-600"}`}>
+                                        <input
+                                            type="checkbox"
+                                            name="phoneConsent"
+                                            checked={formData.phoneConsent}
+                                            onChange={handleChange}
+                                            className="mt-0.5"
+                                        />
+                                        <span>I agree to receive a reply about this message by SMS/WhatsApp at this number. Message and data rates may apply.</span>
+                                    </label>
                                 )}
                             </div>
 

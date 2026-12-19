@@ -107,10 +107,14 @@ export async function initializeDatabase() {
             last_name TEXT NOT NULL,
             email TEXT NOT NULL,
             phone TEXT,
+            phone_consent BOOLEAN NOT NULL DEFAULT FALSE,
             message TEXT NOT NULL,
             "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             "readAt" TIMESTAMPTZ
         );
+
+        ALTER TABLE contact_messages
+            ADD COLUMN IF NOT EXISTS phone_consent BOOLEAN NOT NULL DEFAULT FALSE;
     `)
 }
 

@@ -89,6 +89,9 @@ export default function AdminPanel() {
   const [loading, setLoading]       = useState(false);
   const [saving, setSaving]         = useState(false);
   const [uploading, setUploading]   = useState(false);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [replySending, setReplySending] = useState({});
+  const [replyResults, setReplyResults] = useState({});
   const [toast, setToast]           = useState(null);
   const [mobileNav, setMobileNav]   = useState(false);
   const [showForm, setShowForm]     = useState(false); // Mobile toggle
@@ -350,6 +353,38 @@ export default function AdminPanel() {
       fetchData(true);
     } catch {
       showToast('Could not update message status', 'error');
+    }
+  };
+
+  const sendContactReply = async (item) => {
+    const reply = (replyDrafts[item._id] || '').trim();
+    if (!reply) {
+      showToast('Write a reply first.', 'error');
+      return;
+    }
+
+    setReplySending(current => ({ ...current, [item._id]: true }));
+    try {
+      const response = await axios.post(
+        `${API_URL}/contact-messages/${item._id}/reply`,
+        { reply },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setReplyResults(current => ({ ...current, [item._id]: response.data }));
+      if (response.data.complete) {
+        setReplyDrafts(current => ({ ...current, [item._id]: '' }));
+        showToast(response.data.message);
+      } else {
+        showToast(response.data.message || 'Some reply channels could not be reached.', 'error');
+      }
+    } catch (error) {
+      const result = error.response?.data;
+      if (result?.channels) {
+        setReplyResults(current => ({ ...current, [item._id]: result }));
+      }
+      showToast(result?.message || 'Could not send the reply. Check the email and messaging setup.', 'error');
+    } finally {
+      setReplySending(current => ({ ...current, [item._id]: false }));
     }
   };
 
@@ -722,8 +757,45 @@ export default function AdminPanel() {
                       <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: '1.5', wordBreak: 'break-word' }}>{itemSub(item)}</div>
                       {activeTab === 'contact-messages' && (
                         <>
-                          <a href={`mailto:${item.email}`} style={{ display: 'inline-block', marginTop: '0.5rem', color: '#60a5fa' }}>Reply by email</a>
+                          <a href={`mailto:${item.email}`} style={{ display: 'inline-block', marginTop: '0.5rem', color: '#60a5fa' }}>Open in email app</a>
                           <p style={{ marginTop: '0.75rem', color: 'var(--text-main)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.message}</p>
+                          <p style={{ marginTop: '0.5rem', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                            {item.phone
+                              ? `Phone: ${item.phone} · Phone replies ${item.phoneConsent ? 'allowed' : 'not approved'}`
+                              : 'No phone number provided'}
+                          </p>
+                          <div style={{ display: 'grid', gap: '0.6rem', marginTop: '0.85rem' }}>
+                            <textarea
+                              value={replyDrafts[item._id] || ''}
+                              onChange={event => setReplyDrafts(current => ({ ...current, [item._id]: event.target.value }))}
+                              maxLength={5000}
+                              rows={3}
+                              placeholder="Write one reply to send by email and, if approved, WhatsApp/SMS"
+                              aria-label={`Reply to ${item.firstName} ${item.lastName}`}
+                              className="input-field"
+                              style={{ resize: 'vertical', minHeight: '5rem' }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-save"
+                              disabled={Boolean(replySending[item._id]) || !replyDrafts[item._id]?.trim()}
+                              onClick={() => sendContactReply(item)}
+                              style={{ padding: '0.75rem 1rem', opacity: replySending[item._id] ? 0.65 : 1 }}
+                            >
+                              {replySending[item._id] ? 'Sending reply…' : 'Send reply'}
+                            </button>
+                            {replyResults[item._id] && (
+                              <p role="status" style={{ color: replyResults[item._id].complete ? 'var(--accent)' : '#fca5a5', fontSize: '0.8rem', whiteSpace: 'pre-wrap' }}>
+                                Email: {replyResults[item._id].channels?.email?.status || 'unknown'}
+                                {' · '}
+                                Phone: {replyResults[item._id].channels?.phone?.status === 'sent'
+                                  ? `sent by ${replyResults[item._id].channels.phone.channel}`
+                                  : replyResults[item._id].channels?.phone?.status === 'not_requested'
+                                    ? 'not sent (no phone consent)'
+                                    : replyResults[item._id].channels?.phone?.status || 'unknown'}
+                              </p>
+                            )}
+                          </div>
                         </>
                       )}
                     </div>

@@ -5,6 +5,11 @@ import multer from 'multer'
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { pool, createId, toApiRecord } from '../db.js'
 import { authMiddleware } from '../middleware/auth.js'
+import {
+    normalizeContactPhone,
+    notifyPortfolioOwner,
+    sendContactReply
+} from '../services/contactNotifications.js'
 
 const router = express.Router()
 
@@ -293,28 +298,51 @@ router.put('/overview', authMiddleware, async (req, res) => {
 })
 
 router.post('/contact', async (req, res) => {
-    const { firstName, lastName, email, phone = '', message } = req.body || {}
+    const { firstName, lastName, email, phone = '', phoneConsent = false, message } = req.body || {}
     const clean = value => typeof value === 'string' ? value.trim() : ''
     const values = [firstName, lastName, email, phone, message].map(clean)
-    const [safeFirstName, safeLastName, safeEmail, safePhone, safeMessage] = values
+    const [safeFirstName, safeLastName, safeEmail, submittedPhone, safeMessage] = values
+    const safePhone = normalizeContactPhone(submittedPhone)
 
     if (!safeFirstName || !safeLastName || !safeEmail || !safeMessage) {
         return res.status(400).json({ message: 'Please complete all required fields.' })
     }
-    if (safeFirstName.length > 100 || safeLastName.length > 100 || safeEmail.length > 254 || safePhone.length > 40 || safeMessage.length > 5000) {
+    if (safeFirstName.length > 100 || safeLastName.length > 100 || safeEmail.length > 254 || submittedPhone.length > 40 || safeMessage.length > 5000) {
         return res.status(400).json({ message: 'One or more fields exceed the allowed length.' })
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail) || safeMessage.length < 10) {
         return res.status(400).json({ message: 'Enter a valid email address and a message of at least 10 characters.' })
     }
+    if (typeof phoneConsent !== 'boolean') {
+        return res.status(400).json({ message: 'Phone reply consent must be selected explicitly.' })
+    }
+    if (submittedPhone && !safePhone) {
+        return res.status(400).json({ message: 'Enter a valid phone number with country code, or a 10-digit Pakistani mobile number.' })
+    }
+    if (phoneConsent && !safePhone) {
+        return res.status(400).json({ message: 'Enter a phone number before agreeing to receive phone replies.' })
+    }
 
     try {
         await pool.query(
-            `INSERT INTO contact_messages (id, first_name, last_name, email, phone, message)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [createId(), safeFirstName, safeLastName, safeEmail, safePhone || null, safeMessage]
+            `INSERT INTO contact_messages (id, first_name, last_name, email, phone, phone_consent, message)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [createId(), safeFirstName, safeLastName, safeEmail, safePhone, phoneConsent === true, safeMessage]
         )
-        res.status(201).json({ message: 'Your message was delivered to the portfolio inbox.' })
+        const notifications = await notifyPortfolioOwner({
+            firstName: safeFirstName,
+            lastName: safeLastName,
+            email: safeEmail,
+            phone: safePhone,
+            message: safeMessage
+        })
+        if (notifications.email.status !== 'sent' || notifications.phone.status === 'failed') {
+            console.warn('Contact message saved, but one or more owner notifications were not delivered.')
+        }
+        res.status(201).json({
+            message: 'Your message was saved to the portfolio inbox.',
+            notifications
+        })
     } catch (error) {
         logAndRespond(res, error)
     }
@@ -324,7 +352,7 @@ router.get('/contact-messages', authMiddleware, async (req, res) => {
     try {
         const { rows } = await pool.query(`
             SELECT id AS "_id", first_name AS "firstName", last_name AS "lastName",
-                   email, phone, message, "createdAt", "readAt"
+                   email, phone, phone_consent AS "phoneConsent", message, "createdAt", "readAt"
             FROM contact_messages
             ORDER BY "createdAt" DESC
         `)
@@ -340,11 +368,48 @@ router.patch('/contact-messages/:id/read', authMiddleware, async (req, res) => {
             `UPDATE contact_messages SET "readAt" = COALESCE("readAt", NOW())
              WHERE id = $1
              RETURNING id AS "_id", first_name AS "firstName", last_name AS "lastName",
-                       email, phone, message, "createdAt", "readAt"`,
+                       email, phone, phone_consent AS "phoneConsent", message, "createdAt", "readAt"`,
             [req.params.id]
         )
         if (!rows[0]) return res.status(404).json({ message: 'Message not found' })
         res.json(rows[0])
+    } catch (error) {
+        logAndRespond(res, error)
+    }
+})
+
+router.post('/contact-messages/:id/reply', authMiddleware, async (req, res) => {
+    const reply = typeof req.body?.reply === 'string' ? req.body.reply.trim() : ''
+    if (!reply || reply.length > 5000) {
+        return res.status(400).json({ message: 'Write a reply of 1 to 5,000 characters.' })
+    }
+
+    try {
+        const { rows } = await pool.query(
+            `SELECT first_name, email, phone, phone_consent
+             FROM contact_messages
+             WHERE id = $1`,
+            [req.params.id]
+        )
+        const message = rows[0]
+        if (!message) return res.status(404).json({ message: 'Contact message not found.' })
+
+        const channels = await sendContactReply({
+            toEmail: message.email,
+            toPhone: message.phone_consent ? message.phone : null,
+            reply,
+            ownerEmail: process.env.CONTACT_NOTIFICATION_EMAIL
+        })
+        const phoneRequired = message.phone_consent && Boolean(message.phone)
+        const complete = channels.email.status === 'sent' &&
+            (!phoneRequired || channels.phone.status === 'sent')
+        res.status(complete ? 200 : 502).json({
+            message: complete
+                ? 'Reply sent by email and the customer’s opted-in phone channel.'
+                : 'The reply was not delivered on every requested channel. Check channel status and service configuration.',
+            complete,
+            channels
+        })
     } catch (error) {
         logAndRespond(res, error)
     }

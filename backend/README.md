@@ -78,6 +78,22 @@ The frontend's `VITE_API_URL` should point to this backend's `/api/portfolio`
 endpoint.
 
 Messages submitted through the public contact form are saved in PostgreSQL and
-shown in the admin dashboard's **Messages** inbox. This does not send email
-notifications; an admin can read and reply to each sender using the email
-address stored with the message.
+shown in the admin dashboard's **Messages** inbox. Configure `SMTP_USER` and
+`SMTP_PASS` with a Gmail account and its Google App Password to send email
+notifications and replies. The Gmail account must have 2-Step Verification
+enabled. Set `CONTACT_NOTIFICATION_EMAIL` and `CONTACT_NOTIFICATION_PHONE` to
+where the owner should receive new-message alerts.
+
+For phone alerts and replies, configure a Twilio account with
+`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_SMS_FROM`. WhatsApp
+delivery also needs `TWILIO_WHATSAPP_FROM` and an approved
+`TWILIO_WHATSAPP_CONTENT_SID` template that contains the reply as variable
+`{{1}}`; if WhatsApp is unavailable or not configured, the backend tries SMS.
+Use E.164 phone numbers (for example, `+923001234567`) for owner notification
+numbers. The contact form asks customers for permission before using their
+phone number for a reply.
+
+Set these values only in the backend hosting provider's environment settings.
+For Vercel, add them to the separate backend project (`portfolio-u9bf`) under
+**Settings → Environment Variables**. Never commit SMTP passwords, Twilio
+tokens, or other credentials.
