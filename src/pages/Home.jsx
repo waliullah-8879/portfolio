@@ -6,6 +6,7 @@ import { FaGithub } from "react-icons/fa";
 import { useTheme } from "../context/ThemeProvider";
 import { fallbackOverview, fallbackProjects } from "../data/fallbackData";
 import { API_URL } from "../config/api";
+import { getEmbeddableImageUrl } from "../utils/imageUrl";
 
 const TYPING_TEXTS = [
     "problem solving using AI",
@@ -278,7 +279,7 @@ export default function Home() {
                 {latestProject ? <div className="group relative bg-white dark:bg-gray-800 rounded-2xl overflow-hidden shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300 hover:shadow-[0_0_25px_rgba(16,185,129,0.6)] hover:border-emerald-400">
                     <div className="w-full h-48 sm:h-60 md:h-72 lg:h-80 bg-gray-200 dark:bg-gray-700 overflow-hidden">
                         <img
-                            src={latestProject.image || ""}
+                            src={getEmbeddableImageUrl(latestProject.image || "")}
                             alt={latestProject.title || "Latest Project"}
                             className="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-500"
                         />

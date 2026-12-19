@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { API_URL } from '../../config/api';
+import { getEmbeddableImageUrl } from '../../utils/imageUrl';
 
 const TABS = [
   { id: 'projects',     icon: '🚀', label: 'Projects' },
@@ -707,7 +708,7 @@ export default function AdminPanel() {
                 {data.map((item, idx) => (
                   <div key={item._id} className="card" style={{ animationDelay: `${idx * 0.05}s` }}>
                     {item.image ? (
-                      <img src={item.image} alt="" style={{ width: '70px', height: '70px', objectFit: 'cover', borderRadius: '12px', border: '2px solid var(--border)' }} />
+                      <img src={getEmbeddableImageUrl(item.image)} alt="" style={{ width: '70px', height: '70px', objectFit: 'cover', borderRadius: '12px', border: '2px solid var(--border)' }} />
                     ) : (
                       <div style={{ width: '70px', height: '70px', borderRadius: '12px', background: 'rgba(59, 130, 246, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', border: '2px solid rgba(59, 130, 246, 0.2)' }}>
                         {tabInfo.icon}
@@ -789,7 +790,7 @@ function ImageField({ form, setForm }) {
             maxHeight: '200px', display: 'flex', justifyContent: 'center',
             boxShadow: '0 8px 16px rgba(0,0,0,0.3)'
           }}>
-            <img src={form.image} alt="Preview" style={{ maxWidth: '100%', maxHeight: '200px', objectFit: 'contain' }} />
+            <img src={getEmbeddableImageUrl(form.image)} alt="Preview" style={{ maxWidth: '100%', maxHeight: '200px', objectFit: 'contain' }} />
           </div>
         )}
       </div>

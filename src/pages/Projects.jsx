@@ -4,6 +4,7 @@ import { FaGithub, FaExternalLinkAlt, FaFilter, FaTimes, FaGooglePlay } from "re
 import { motion, AnimatePresence } from "framer-motion";
 import { fallbackProjects } from "../data/fallbackData";
 import { API_URL } from "../config/api";
+import { getEmbeddableImageUrl } from "../utils/imageUrl";
 
 export default function Projects() {
     const { theme } = useTheme();
@@ -308,7 +309,7 @@ export default function Projects() {
                                         >
                                             <div className="relative h-48 overflow-hidden">
                                                 <img
-                                                    src={project.image}
+                                                    src={getEmbeddableImageUrl(project.image)}
                                                     alt={project.title}
                                                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                                                 />
