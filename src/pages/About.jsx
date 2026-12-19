@@ -6,6 +6,7 @@ import "react-responsive-carousel/lib/styles/carousel.min.css";
 import { ArrowDown, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from "lucide-react";
 import { fallbackOverview, fallbackSkills, fallbackCertificates, fallbackInternships } from "../data/fallbackData";
 import { API_URL } from "../config/api";
+import { getEmbeddableImageUrl } from "../utils/imageUrl";
 
 export default function About() {
     const [expandedCategory, setExpandedCategory] = useState(null);
@@ -352,7 +353,7 @@ export default function About() {
                         {internships.map((intern, idx) => (
                             <div key={idx} className="flex flex-col items-center text-center">
                                 {intern.image && <img
-                                    src={intern.image}
+                                    src={getEmbeddableImageUrl(intern.image)}
                                     alt={intern.company || "Internship"}
                                     className="w-full max-h-[300px] sm:max-h-[350px] md:max-h-[400px] object-contain rounded-t-2xl"
                                 />}
@@ -390,7 +391,7 @@ export default function About() {
                     {certificates.map((cert, idx) => (
                         <div key={idx} className="flex flex-col items-center text-center">
                             {cert.image && <img
-                                src={cert.image}
+                                src={getEmbeddableImageUrl(cert.image)}
                                 alt={cert.name}
                                 className="w-full max-h-[300px] sm:max-h-[350px] md:max-h-[400px] object-contain rounded-t-2xl"
                             />}

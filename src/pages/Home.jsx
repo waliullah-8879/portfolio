@@ -223,7 +223,7 @@ export default function Home() {
                     <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full blur-lg opacity-30 group-hover:opacity-40 transition-opacity"></div>
                     <div className="relative w-full h-full rounded-full overflow-hidden shadow-2xl ring-4 ring-white dark:ring-gray-800 group-hover:scale-105 transition-all">
                         <img
-                            src={overview.profileImage || profilePic}
+                            src={getEmbeddableImageUrl(overview.profileImage || profilePic)}
                             alt={overview.name || fallbackOverview.name}
                             className="w-full h-full object-cover"
                         />

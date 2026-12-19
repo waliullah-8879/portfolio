@@ -767,7 +767,7 @@ function MediaUploadField({ label, accept, value, image = false, uploading, onCh
         />
         {uploading && <span style={{ color: 'var(--text-muted)' }}>Uploading…</span>}
         {value && (image
-          ? <img src={value} alt="Profile image preview" style={{ width: '120px', height: '120px', objectFit: 'cover', borderRadius: '50%' }} />
+          ? <img src={getEmbeddableImageUrl(value)} alt="Profile image preview" style={{ width: '120px', height: '120px', objectFit: 'cover', borderRadius: '50%' }} />
           : <a href={value} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)' }}>Open current CV</a>
         )}
       </div>
